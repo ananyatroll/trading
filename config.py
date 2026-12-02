@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     PRIMARY_TIMEFRAME: str = "M15"
     CONFIRM_TIMEFRAME: str = "H1"
     MIN_STRATEGY_SCORE: int = 72       # confluence score out of 100
+    USE_ENSEMBLE: bool = True          # 500+ strategy ensemble is the primary brain
+    ENSEMBLE_MIN_AGREEMENT_PCT: float = 58.0
+    ENSEMBLE_MIN_PARTICIPATION: int = 80
     MIN_RISK_REWARD_RATIO: float = 1.8
     ATR_SL_MULTIPLIER: float = 1.6
     ATR_TP_MULTIPLIER: float = 2.9     # ~1.8 R:R after the SL multiplier

@@ -14,6 +14,7 @@ Professional behaviours v1 did not have:
 import asyncio
 
 from config import settings
+from core.ensemble import Ensemble
 from core.risk_manager import RiskManager
 from core.state import BotState, journal
 from core.strategy import ConfluenceStrategy
@@ -26,6 +27,7 @@ class TradingEngine:
         self.reviewer = reviewer
         self.notify = notify  # async callable(str)
         self.strategy = ConfluenceStrategy()
+        self.ensemble = Ensemble()
         self.risk = RiskManager()
         self.state = BotState()
         self.is_running = False
@@ -140,7 +142,10 @@ class TradingEngine:
         if not primary or not confirm:
             return
         last = primary[-1]["close"]
-        signal = self.strategy.analyse(symbol, primary, confirm, last)
+        if settings.USE_ENSEMBLE:
+            signal = self.ensemble.analyse(symbol, primary, confirm, last)
+        else:
+            signal = self.strategy.analyse(symbol, primary, confirm, last)
         if not signal:
             return
         signal.meta["atr"] = signal.atr

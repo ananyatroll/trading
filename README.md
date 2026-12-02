@@ -16,6 +16,41 @@ An autonomous trading bot for **Exness**, rebuilt from the v1 MT5 bot.
 
 Default mode is **paper trading**. Nothing real is risked until you flip one switch, on purpose.
 
+## The 500+ strategy ensemble
+
+The bot does not follow one strategy. `core/strategies.py` builds a
+library of **560 strategy instances**: 24 well-known families (EMA/MACD
+trend, Donchian/Keltner/range breakouts, RSI/CCI/Stochastic/Williams %R
+momentum and mean-reversion, Bollinger both ways, Supertrend, ADX,
+Ichimoku, VWAP, Heikin Ashi, ATR expansion…) × their parameter grids ×
+4 confirmation filters (none, ADX≥20, RSI zone, EMA-200 trend).
+Every instance votes long/short/flat on every scan. A trade needs:
+
+- at least 80 strategies actually voting (not flat),
+- at least 58% of votes on one side,
+- the H1 EMA-200 trend agreeing,
+- then Qwen's review, the spread check, and the risk manager.
+
+That is the professional version of "use the best strategies": no single
+strategy is trusted, the crowd of them is — and the breakdown of every
+vote is journaled, so you can see exactly which families led a trade.
+
+## Let an AI agent trade on it
+
+The bot ships an agent surface (see `AGENT.md` for the full playbook):
+
+- **MCP server** — `python mcp_server.py` exposes `list_strategies`,
+  `ensemble_vote`, `analyse`, `get_account`, `get_positions`,
+  `open_trade`, `close_trade`, `halt_bot`, `resume_bot` as native tools
+  for Muse and other MCP clients.
+- **Agent CLI** — `python agent_cli.py strategies|analyse|vote|account|positions|open|tick|close|halt|resume|journal`,
+  one JSON object per command, persistent paper account.
+
+Agent safety is in code, not in promises: paper by default; live needs
+`DRY_RUN=False` **and** `AGENT_ALLOW_LIVE=1` **and** `--confirm-live`;
+a halted bot refuses agent orders; position size comes from the
+RiskManager, never from the agent's request.
+
 ## How trading works
 
 1. Every scan, the engine reads account + open positions **from Exness** (never from memory).

@@ -91,6 +91,35 @@ def test_strategy_silent_in_flat_market():
     assert ConfluenceStrategy().analyse("EURUSD", candles, candles, closes[-1]) is None
 
 
+# ---------- 500+ strategy ensemble ----------
+def test_registry_has_at_least_500_strategies():
+    from core.strategies import REGISTRY, FAMILIES
+    assert len(REGISTRY) >= 500, f"only {len(REGISTRY)} strategies"
+    assert len(FAMILIES) >= 20
+    names = [s.name for s in REGISTRY]
+    assert len(set(names)) == len(names)  # every instance is distinct
+
+
+def test_ensemble_votes_and_breakdown_shape():
+    from core.ensemble import Ensemble
+    closes = trend_closes()
+    candles = candles_from_closes(closes)
+    b = Ensemble().vote_breakdown(candles)
+    assert b["strategies_total"] >= 500
+    assert b["votes_long"] + b["votes_short"] + b["votes_flat"] == b["strategies_total"]
+    assert "ema_cross" in b["families"]
+
+
+def test_ensemble_signal_is_valid_when_it_fires():
+    from core.ensemble import Ensemble
+    closes = trend_closes()
+    candles = candles_from_closes(closes)
+    sig = Ensemble().analyse("EURUSD", candles, candles, closes[-1])
+    if sig is not None:
+        assert sig.validate() == []
+        assert sig.meta["ensemble"]["strategies_total"] >= 500
+
+
 # ---------- paper broker ----------
 def test_paper_broker_tp_and_sl():
     async def go():

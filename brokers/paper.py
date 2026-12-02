@@ -40,6 +40,33 @@ class PaperBroker(Broker):
     async def close(self):
         pass
 
+    # --- persistence, so CLI / agent calls share one paper account ---
+    def save(self, path: str):
+        import json as _json
+        import os as _os
+        _os.makedirs(_os.path.dirname(path) or ".", exist_ok=True)
+        data = {"balance": self.balance, "positions": self._positions,
+                "closed_trades": self.closed_trades,
+                "next_id": next(self._ids)}
+        # itertools.count is not resumable directly; store and rebuild
+        with open(path, "w") as f:
+            _json.dump(data, f)
+
+    @classmethod
+    def load(cls, path: str, starting_balance: float = 10000.0):
+        import json as _json
+        import os as _os
+        broker = cls(starting_balance=starting_balance)
+        if _os.path.exists(path):
+            with open(path) as f:
+                data = _json.load(f)
+            broker.balance = float(data.get("balance", starting_balance))
+            broker._positions = data.get("positions", [])
+            broker.closed_trades = data.get("closed_trades", [])
+            nxt = int(data.get("next_id", 1))
+            broker._ids = itertools.count(nxt)
+        return broker
+
     def set_candles(self, symbol: str, candles: list[dict]):
         self._candles[symbol] = list(candles)
 
