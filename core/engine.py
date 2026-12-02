@@ -15,6 +15,7 @@ import asyncio
 
 from config import settings
 from core.ensemble import Ensemble
+from core.growth import GrowthLadder
 from core.risk_manager import RiskManager
 from core.state import BotState, journal
 from core.strategy import ConfluenceStrategy
@@ -30,6 +31,7 @@ class TradingEngine:
         self.ensemble = Ensemble()
         self.risk = RiskManager()
         self.state = BotState()
+        self.growth = GrowthLadder(self.state)
         self.is_running = False
         self._task = None
         self._stop = asyncio.Event()
@@ -111,11 +113,33 @@ class TradingEngine:
 
         if self.state.data["halted"]:
             return
-        ok, why = self.risk.check_loss_limits(
-            self.state.daily_pnl_pct(equity), self.state.weekly_pnl_pct(equity),
-            self.state.drawdown_pct(equity), self.state.data["consecutive_losses"])
+
+        growth_mode = settings.ACCOUNT_PROFILE == "growth"
+        if growth_mode:
+            # Growth kill rules replace the standard daily limit:
+            # -10% day, session window, per-phase daily trade cap.
+            if self.state.daily_pnl_pct(equity) <= -abs(float(settings.GROWTH_DAILY_LOSS_PCT)):
+                await self.notify("⛔ Growth kill rule: -10% day. Done for today.")
+                journal({"event": "growth_daily_kill", "equity": equity})
+                return
+            if not self.growth.in_session():
+                return
+            can, why = self.growth.can_trade(equity)
+            if not can:
+                return
+
+        if growth_mode:
+            # In growth mode the ladder's own daily kill rule (above) governs
+            # the day; only drawdown + consecutive-loss halts still apply.
+            ok, why = self.risk.check_loss_limits(
+                0.0, 0.0, self.state.drawdown_pct(equity),
+                self.state.data["consecutive_losses"])
+        else:
+            ok, why = self.risk.check_loss_limits(
+                self.state.daily_pnl_pct(equity), self.state.weekly_pnl_pct(equity),
+                self.state.drawdown_pct(equity), self.state.data["consecutive_losses"])
         if not ok:
-            self.state.halt(why if "consecutive" in why else why)
+            self.state.halt(why)
             await self.notify(f"⛔ Trading halted: {why}")
             journal({"event": "halt", "reason": why})
             return
@@ -123,7 +147,8 @@ class TradingEngine:
             return
         held = {p["symbol"] for p in positions}
 
-        for symbol in settings.scan_symbols:
+        symbols = [settings.GROWTH_SYMBOL] if growth_mode else settings.scan_symbols
+        for symbol in symbols:
             if symbol in held or self.state.is_benched(symbol):
                 continue
             try:
@@ -160,13 +185,21 @@ class TradingEngine:
             await self.notify(f"🛑 Qwen vetoed {symbol} {signal.direction.upper()}: {review['reason']}")
             return
 
-        lots = self.risk.position_size_lots(account["balance"], signal, inst)
+        growth_mode = settings.ACCOUNT_PROFILE == "growth"
+        if growth_mode:
+            phase = self.growth.phase_for(account["equity"])
+            lots = self.risk.position_size_lots(account["balance"], signal, inst,
+                                                risk_pct_override=phase.risk_pct)
+        else:
+            lots = self.risk.position_size_lots(account["balance"], signal, inst)
         if lots <= 0:
             return
         order = await self.broker.open_position(
             symbol, "buy" if signal.direction == "long" else "sell",
             lots, signal.sl, signal.tp, comment="qwen-trading-bot")
         if order.get("status") in ("executed", "dry_run"):
+            if growth_mode:
+                self.growth.record_trade_opened()
             mode = "PAPER" if settings.DRY_RUN else "LIVE"
             await self.notify(
                 f"📈 **{mode} TRADE — {symbol}**\n"

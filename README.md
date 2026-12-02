@@ -37,7 +37,9 @@ vote is journaled, so you can see exactly which families led a trade.
 
 ## Let an AI agent trade on it
 
-The bot ships an agent surface (see `AGENT.md` for the full playbook):
+The bot ships an agent surface. **`AI_BRAIN.md` is the brain protocol —
+any AI that reads it can operate this bot as its judgment layer, no
+built-in LLM key needed** (see `AGENT.md` for the command reference):
 
 - **MCP server** — `python mcp_server.py` exposes `list_strategies`,
   `ensemble_vote`, `analyse`, `get_account`, `get_positions`,

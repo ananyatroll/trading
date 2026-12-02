@@ -52,7 +52,10 @@ class Ensemble:
         b = self.vote_breakdown(primary)
         if b["votes_cast"] < int(settings.ENSEMBLE_MIN_PARTICIPATION):
             return None
-        if b["agreement_pct"] < float(settings.ENSEMBLE_MIN_AGREEMENT_PCT):
+        threshold = (float(settings.GROWTH_MIN_AGREEMENT_PCT)
+                     if settings.ACCOUNT_PROFILE == "growth"
+                     else float(settings.ENSEMBLE_MIN_AGREEMENT_PCT))
+        if b["agreement_pct"] < threshold:
             return None
         direction = b["direction"]
         if direction == "neutral":

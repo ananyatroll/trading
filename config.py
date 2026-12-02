@@ -59,6 +59,16 @@ class Settings(BaseSettings):
     MAX_CONSECUTIVE_LOSSES: int = 3    # then halt until the next day
     BREAKEVEN_AT_R: float = 1.0        # move SL to entry at +1R
     TRAIL_START_R: float = 1.5         # start ATR trailing after +1.5R
+    # --- Growth profile ($10 -> $1,000 ladder, see STRATEGY_GROWTH.md) ---
+    ACCOUNT_PROFILE: str = "standard"  # standard | growth
+    GROWTH_START_BALANCE: float = 0.0  # explicit ladder anchor, same unit as equity (e.g. 10, or 1000 on a Cent account). 0 = auto-anchor on first run (legacy); an explicit value always wins over a stored auto-anchor.
+    GROWTH_SYMBOL: str = "XAUUSD"      # one symbol only in growth mode
+    GROWTH_MIN_AGREEMENT_PCT: float = 65.0   # stricter than the standard 58
+    GROWTH_DAILY_LOSS_PCT: float = 10.0      # kill rule: -10% day = done
+    GROWTH_SESSION_FILTER: bool = True
+    GROWTH_SESSION_START_UTC: str = "12:30"  # 15:30 EAT, London/NY overlap
+    GROWTH_SESSION_END_UTC: str = "16:30"    # 19:30 EAT
+
     STATE_FILE: str = "state/bot_state.json"
     JOURNAL_FILE: str = "state/trade_journal.jsonl"
 

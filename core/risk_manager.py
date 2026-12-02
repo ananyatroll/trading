@@ -15,14 +15,22 @@ MAX_LOTS_HARD_CAP = 5.0
 
 
 class RiskManager:
-    def position_size_lots(self, balance: float, signal, instrument: dict) -> float:
+    def position_size_lots(self, balance: float, signal, instrument: dict,
+                           risk_pct_override: float | None = None) -> float:
         """
         instrument needs: contract_size (units per 1.0 lot), volume_min,
         volume_max, volume_step. Risk is in account currency; for instruments
         quoted in account currency terms this is exact, otherwise the broker
         condition's tick_value/tick_size (when provided) is used.
+
+        risk_pct_override is used ONLY by the growth profile, whose ladder
+        is allowed up to 5% while the account is tiny (see core/growth.py);
+        the standard path stays capped at 2%.
         """
-        risk_pct = min(float(settings.MAX_RISK_PER_TRADE_PCT), 2.0)
+        if risk_pct_override is not None:
+            risk_pct = min(float(risk_pct_override), 5.0)
+        else:
+            risk_pct = min(float(settings.MAX_RISK_PER_TRADE_PCT), 2.0)
         risk_amount = balance * risk_pct / 100.0
         dist = signal.risk_per_unit()
         if dist <= 0 or balance <= 0:

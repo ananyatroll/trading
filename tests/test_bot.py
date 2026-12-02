@@ -120,6 +120,79 @@ def test_ensemble_signal_is_valid_when_it_fires():
         assert sig.meta["ensemble"]["strategies_total"] >= 500
 
 
+# ---------- growth profile ----------
+def test_growth_ladder_phases_and_risk():
+    import tempfile
+    from core.growth import GrowthLadder
+    from core.state import BotState
+    import config as cfg
+
+    old = cfg.settings.STATE_FILE
+    cfg.settings.STATE_FILE = os.path.join(tempfile.mkdtemp(), "state.json")
+    try:
+        lad = GrowthLadder(BotState())
+        assert lad.phase_for(10.0).risk_pct == 5.0      # anchors start = 10
+        assert lad.phase_for(25.0).name.startswith("P1")
+        assert lad.phase_for(50.0).name.startswith("P2")
+        assert lad.phase_for(200.0).risk_pct == 3.0     # P3: risk steps DOWN
+        assert lad.phase_for(500.0).risk_pct == 2.0     # P4
+        assert lad.phase_for(1500.0).risk_pct == 1.0    # target reached
+        # falling back is automatic
+        assert lad.phase_for(20.0).name.startswith("P1")
+        st = lad.status(200.0)
+        assert st["multiple"] == 20.0 and st["phase"].startswith("P3")
+        # daily trade cap
+        for _ in range(2):
+            lad.record_trade_opened()
+        assert lad.can_trade(200.0)[0] is False
+        # session filter: midday UTC is inside, 03:00 UTC is outside
+        from datetime import datetime, timezone
+        assert lad.in_session(datetime(2026, 1, 5, 14, 0, tzinfo=timezone.utc)) is True
+        assert lad.in_session(datetime(2026, 1, 5, 3, 0, tzinfo=timezone.utc)) is False
+    finally:
+        cfg.settings.STATE_FILE = old
+
+
+def test_growth_explicit_start_balance_overrides_auto_anchor():
+    import tempfile
+    from core.growth import GrowthLadder
+    from core.state import BotState
+    import config as cfg
+
+    old_file = cfg.settings.STATE_FILE
+    old_start = cfg.settings.GROWTH_START_BALANCE
+    cfg.settings.STATE_FILE = os.path.join(tempfile.mkdtemp(), "state.json")
+    try:
+        # auto-anchor first (legacy behaviour): first equity seen locks in
+        cfg.settings.GROWTH_START_BALANCE = 0.0
+        lad = GrowthLadder(BotState())
+        assert lad.anchor(10000.0) == 10000.0
+        # explicit .env value repairs it: 10, not the $10,000 paper balance
+        cfg.settings.GROWTH_START_BALANCE = 10.0
+        assert lad.anchor(10000.0) == 10.0
+        assert lad.phase_for(50.0).name.startswith("P2")  # 5x, not ~0x
+        assert lad.status(50.0)["start_balance_source"] == "env"
+        # cent account: $10 shown as 1,000 USC
+        cfg.settings.GROWTH_START_BALANCE = 1000.0
+        assert lad.anchor(1000.0) == 1000.0
+        assert lad.phase_for(5000.0).risk_pct == 5.0
+    finally:
+        cfg.settings.STATE_FILE = old_file
+        cfg.settings.GROWTH_START_BALANCE = old_start
+
+
+def test_growth_risk_override_capped_at_5():
+    rm = RiskManager()
+    sig = TradeSignal("XAUUSD", "long", 2000.0, tp=2006.0, sl=1997.0, confidence=0.9)
+    inst = {"contract_size": 100, "volume_min": 0.01, "volume_max": 100, "volume_step": 0.01,
+            "tick_size": 0, "tick_value": 0}
+    # standard path caps at 2% even if settings say more; growth override allows 5
+    lots_std = rm.position_size_lots(1000.0, sig, inst)
+    lots_growth = rm.position_size_lots(1000.0, sig, inst, risk_pct_override=5.0)
+    assert lots_growth > lots_std
+    assert rm.position_size_lots(1000.0, sig, inst, risk_pct_override=50.0) == lots_growth
+
+
 # ---------- paper broker ----------
 def test_paper_broker_tp_and_sl():
     async def go():

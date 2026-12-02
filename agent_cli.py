@@ -49,8 +49,19 @@ def out(obj):
 
 
 def load_candles(path):
+    def _t(v):
+        v = str(v).strip()
+        try:
+            return int(float(v))
+        except ValueError:  # ISO 8601, e.g. 2026-11-27T14:30:00Z
+            from datetime import datetime, timezone
+            dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return int(dt.timestamp())
+
     with open(path) as f:
-        return [{"time": int(r["time"]), "open": float(r["open"]), "high": float(r["high"]),
+        return [{"time": _t(r["time"]), "open": float(r["open"]), "high": float(r["high"]),
                  "low": float(r["low"]), "close": float(r["close"]),
                  "volume": float(r.get("volume", 0))} for r in csv.DictReader(f)]
 
@@ -81,6 +92,31 @@ async def amain(args) -> dict:
         if not sig:
             return {"signal": None, "reason": "ensemble standards not met (agreement/participation/HTF/ATR)"}
         return {"signal": sig.__dict__}
+
+    if cmd == "session":
+        # One-call situational awareness for any AI brain (see AI_BRAIN.md §2.1)
+        from core.growth import GrowthLadder
+        broker = paper()
+        acc = await broker.get_account()
+        state = BotState()
+        return {
+            "mode": "live" if not settings.DRY_RUN else "paper",
+            "profile": settings.ACCOUNT_PROFILE,
+            "halted": bool(state.data["halted"]),
+            "halt_reason": state.data.get("halt_reason"),
+            "account": acc,
+            "positions": await broker.get_positions(),
+            "growth": (GrowthLadder(state).status(acc["equity"])
+                       if settings.ACCOUNT_PROFILE == "growth" else None),
+            "consecutive_losses": state.data.get("consecutive_losses", 0),
+        }
+
+    if cmd == "growth":
+        from core.growth import GrowthLadder
+        broker = paper()
+        acc = await broker.get_account()
+        equity = args.equity if args.equity is not None else acc["equity"]
+        return {"mode": "paper", **GrowthLadder(BotState()).status(equity)}
 
     if cmd == "halt":
         BotState().halt("halted via agent CLI")
@@ -162,6 +198,9 @@ def main():
         p.add_argument("--candles", required=True)
         p.add_argument("--confirm")
         p.add_argument("--symbol", default="EURUSD")
+    sub.add_parser("session")
+    p = sub.add_parser("growth")
+    p.add_argument("--equity", type=float)
     sub.add_parser("account")
     sub.add_parser("positions")
     p = sub.add_parser("open")
