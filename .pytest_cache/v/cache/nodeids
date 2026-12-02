@@ -1,9 +1,0 @@
-[
-  "tests/test_bot.py::test_ema_rsi_atr_ranges",
-  "tests/test_bot.py::test_loss_limits",
-  "tests/test_bot.py::test_paper_broker_tp_and_sl",
-  "tests/test_bot.py::test_position_size_never_rounds_up",
-  "tests/test_bot.py::test_signal_validation_rejects_bad_geometry",
-  "tests/test_bot.py::test_strategy_fires_on_clean_uptrend_pullback",
-  "tests/test_bot.py::test_strategy_silent_in_flat_market"
-]
