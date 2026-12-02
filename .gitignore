@@ -1,24 +1,6 @@
-# Python cache and virtual envs
-__pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-*.so
-.venv/
-venv/
-
-# Local environment and secrets
 .env
-.env.*
-!.env.example
-
-# Logs and runtime artifacts
+__pycache__/
+*.pyc
 logs/
-*.log
-
-# VS Code local settings
-.vscode/
-
-# OS files
-.DS_Store
-Thumbs.db
+state/
+.venv/

@@ -1,65 +1,80 @@
+"""Central settings. Everything comes from .env — no secrets in code."""
 from pydantic_settings import BaseSettings
-from typing import List
+
 
 class Settings(BaseSettings):
+    # Safety first: paper trading unless you explicitly turn it off.
     DRY_RUN: bool = True
     LOG_LEVEL: str = "INFO"
-    
-    TG_BOT_TOKEN: str
-    TG_ALLOWED_CHATS: str
-    GEMINI_API_KEY: str = ""  # Legacy compatibility; not used in DeepSeek-only mode
+
+    # --- Exness Trader API (the website / Web Terminal API, NOT MT5) ---
+    # Generate the key in your Exness Personal Area > API Management.
+    # Docs: Personal Area API page + the official OpenAPI spec linked there.
+    EXNESS_API_KEY: str = ""
+    EXNESS_PRIVATE_KEY_SEED: str = ""  # signing seed given when the key is created
+    EXNESS_ACCOUNT_ID: str = ""        # e.g. 15000044623
+    EXNESS_BASE_URL: str = "https://api.exness.com"
+    EXNESS_WS_URL: str = "https://ws.api.exness.com"
+    EXNESS_CLOCK_OFFSET_MS: int = 0
+
+    # --- AI reviewer (Qwen by default) ---
+    # The strategy trades on its own maths. The LLM only reviews a signal
+    # that already passed every quant gate, and can only veto or shrink it.
+    AI_ENABLED: bool = True
+    AI_PROVIDER: str = "qwen"  # qwen | deepseek | none
+    QWEN_API_KEY: str = ""
+    QWEN_BASE_URL: str = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+    QWEN_MODEL: str = "qwen-plus"
     DEEPSEEK_API_KEY: str = ""
-    AI_PROVIDER: str = "deepseek"  # DeepSeek-only mode
-    
-    EXNESS_LOGIN: str = ""
-    EXNESS_PASSWORD: str = ""
-    EXNESS_SERVER: str = ""
-    
+    DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
+    DEEPSEEK_MODEL: str = "deepseek-chat"
+    AI_MIN_CONFIDENCE: float = 0.70  # LLM veto if its confidence is below this
+
+    # --- Telegram control ---
+    TG_BOT_TOKEN: str = ""
+    TG_ALLOWED_CHATS: str = ""
+
+    # --- Strategy ---
+    SCAN_SYMBOLS: str = "BTCUSD,ETHUSD,XAUUSD,EURUSD,GBPUSD,USDJPY"
+    SCAN_INTERVAL_SECONDS: int = 60
+    PRIMARY_TIMEFRAME: str = "M15"
+    CONFIRM_TIMEFRAME: str = "H1"
+    MIN_STRATEGY_SCORE: int = 72       # confluence score out of 100
+    MIN_RISK_REWARD_RATIO: float = 1.8
+    ATR_SL_MULTIPLIER: float = 1.6
+    ATR_TP_MULTIPLIER: float = 2.9     # ~1.8 R:R after the SL multiplier
+
+    # --- Risk (professional defaults) ---
     MAX_RISK_PER_TRADE_PCT: float = 1.0
     MAX_DAILY_LOSS_PCT: float = 3.0
-    MAX_WEEKLY_LOSS_PCT: float = 10.0
-    MAX_MONTHLY_LOSS_PCT: float = 20.0
-    MIN_CONFIDENCE_TO_TRADE: float = 0.75
-    MIN_RISK_REWARD_RATIO: float = 1.5
-    MAX_SPREAD_PCT: float = 0.5
-    RESEARCH_PASS_SCORE_PCT: int = 75
-    MAX_OPEN_POSITIONS: int = 10
-    SCAN_INTERVAL_SECONDS: int = 30
-    AUTONOMOUS_MODE: bool = True
-    SCAN_SYMBOLS: str = (
-        "BTCUSD,ETHUSD,XAUUSDm,EURUSDm,GBPUSDm,USDJPYm,AUDUSDm,USDCADm,"
-        "USDCHFm,NZDUSDm,EURJPYm,GBPJPYm"
-    )
+    MAX_WEEKLY_LOSS_PCT: float = 6.0
+    MAX_DRAWDOWN_PCT: float = 15.0     # peak-to-trough equity halt
+    MAX_OPEN_POSITIONS: int = 3
+    MAX_POSITIONS_PER_SYMBOL: int = 1
+    MAX_SPREAD_PCT: float = 0.15
+    COOLDOWN_AFTER_LOSS_MIN: int = 30
+    MAX_CONSECUTIVE_LOSSES: int = 3    # then halt until the next day
+    BREAKEVEN_AT_R: float = 1.0        # move SL to entry at +1R
+    TRAIL_START_R: float = 1.5         # start ATR trailing after +1.5R
+    STATE_FILE: str = "state/bot_state.json"
+    JOURNAL_FILE: str = "state/trade_journal.jsonl"
 
     @property
-    def allowed_chats(self) -> List[int]:
-        return [int(x.strip()) for x in self.TG_ALLOWED_CHATS.split(",") if x.strip()]
-
-    @property
-    def scan_symbols(self) -> List[str]:
-        symbols = []
+    def scan_symbols(self) -> list[str]:
+        out, seen = [], set()
         for raw in self.SCAN_SYMBOLS.split(","):
-            sym = raw.strip()
-            if not sym:
-                continue
-            normalized = sym.upper()
-            if normalized.endswith("M"):
-                normalized = normalized[:-1] + "m"
-            elif normalized.endswith("C"):
-                normalized = normalized[:-1] + "c"
-            symbols.append(normalized)
+            s = raw.strip().upper()
+            if s and s not in seen:
+                seen.add(s)
+                out.append(s)
+        return out
 
-        # De-duplicate while preserving user-defined order.
-        seen = set()
-        deduped = []
-        for sym in symbols:
-            if sym not in seen:
-                seen.add(sym)
-                deduped.append(sym)
-        return deduped
+    @property
+    def allowed_chats(self) -> list[int]:
+        return [int(x) for x in self.TG_ALLOWED_CHATS.split(",") if x.strip().lstrip("-").isdigit()]
 
     class Config:
-        import os
-        env_file = os.path.join(os.path.dirname(__file__), ".env")
+        env_file = ".env"
+
 
 settings = Settings()
